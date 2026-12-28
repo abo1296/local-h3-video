@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+
+# 本地生成产物 / 任务目录（不入库）
+local_h3_jobs/
+h3_out/
+*.mp4
+*.log
+
+# 环境与凭据
+.env
+.env.*
+.token.txt
