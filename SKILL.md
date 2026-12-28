@@ -25,7 +25,12 @@ description: 用本机 WanGP 的 MiniMax H3 模型生成视频（文生视频/�
 | `WANGP_ROOT` | `~/WanGP` | WanGP 安装目录（含 `wgp.py`、`env_venv/`、`ckpts/`、`shared/`） |
 | `WANGP_PYTHON`（或 `WANGP_PY`） | `<WANGP_ROOT>/env_venv/Scripts/python.exe` | 跑 WanGP 用的 python |
 | `WANGP_JOB_ROOT` | `<WANGP_ROOT>/local_h3_jobs` | 任务目录（每条任务一个子目录） |
-| `JIANYING_SCRIPTS` | 自动找同级的 `jianying-editor/scripts` 或 `~/.claude/skills/jianying-editor/scripts` | 含 `jy_wrapper.py` 的目录 |
+| `JIANYING_SCRIPTS` | 自动找同级的 `jianying-editor/scripts` 或 `~/.claude/skills/jianying-editor/scripts` | 含 `jy_wrapper.py` 的目录（需另装开源 skill jianying-editor，详见 SETUP.md） |
+
+## 环境准备与体检
+
+- 首次使用先看仓库里的 **`SETUP.md`**：WanGP 安装、MiniMax H3 权重（WanGP 选 `minimax_h3_fl2va_pruned` 时自动下载）、可选 jianying-editor 的完整步骤。
+- 体检命令：`python scripts/h3_bridge.py doctor` —— 检查 Python、`WANGP_ROOT`、`wgp.py`、`WANGP_PYTHON`、H3 权重、GPU、可选剪映封装。有 FAIL 先按提示修好再 `generate`。
 
 ## 命令
 

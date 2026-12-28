@@ -24,6 +24,7 @@ Environment variables:
 """
 
 import argparse
+import shutil
 import ctypes
 import json
 import os
@@ -335,6 +336,76 @@ def cmd_import(args) -> int:
     return 0
 
 
+REQUIRED_CKPTS = [
+    ("ckpts/MiniMax-H3-FL2VA-pruned_rank8_int8_convrot.safetensors", "MiniMax H3 FL2VA 主模型（约 21GB）", True),
+    ("ckpts/MiniMax-H3-audio_vae_fp32.safetensors", "H3 audio VAE", True),
+    ("ckpts/minimax_h3/minimax_h3_video_vae_int8_convrot.safetensors", "H3 video VAE", True),
+    ("ckpts/minimax_h3/minimax_h3_latent_upscaler_3d_bf16.safetensors", "H3 latent upscaler", False),
+    ("ckpts/MiniMax-H3-Ref2VA-pruned_rank8_int8_convrot.safetensors", "H3 Ref2VA 参考生视频模型（可选）", False),
+]
+
+
+def cmd_doctor(args) -> int:
+    """Check local prerequisites and print actionable hints (offline, read-only)."""
+    fails = 0
+    warns = 0
+
+    def line(level, name, detail):
+        nonlocal fails, warns
+        if level == "FAIL":
+            fails += 1
+        elif level == "WARN":
+            warns += 1
+        print(f"[{level}] {name}: {detail}")
+
+    pyver = sys.version_info
+    line("PASS" if pyver >= (3, 10) else "FAIL", "Python",
+         f"{pyver.major}.{pyver.minor}.{pyver.micro}" + ("" if pyver >= (3, 10) else "（需要 3.10+）"))
+
+    line("PASS" if WANGP_ROOT.is_dir() else "FAIL", "WANGP_ROOT",
+         str(WANGP_ROOT) + ("" if WANGP_ROOT.is_dir() else " 不存在；安装 WanGP 后设置环境变量 WANGP_ROOT"))
+    line("PASS" if WGP.exists() else "FAIL", "wgp.py", str(WGP))
+    line("PASS" if WANGP_PY.exists() else "FAIL", "WANGP_PYTHON",
+         str(WANGP_PY) + ("" if WANGP_PY.exists() else " 不存在；用 WANGP_PYTHON 指向 WanGP 的 python"))
+
+    for rel, desc, required in REQUIRED_CKPTS:
+        p = WANGP_ROOT / rel
+        if p.exists():
+            size_gb = p.stat().st_size / (1024 ** 3)
+            line("PASS", desc, f"{p} ({size_gb:.1f} GB)")
+        else:
+            line("FAIL" if required else "WARN", desc,
+                 f"缺少 {p}（在 WanGP 里选择 minimax_h3_fl2va_pruned 模型时会自动下载）")
+
+    jw = JIANYING_SCRIPTS / "jy_wrapper.py"
+    if jw.exists():
+        line("PASS", "jianying-editor（可选）", str(JIANYING_SCRIPTS))
+    else:
+        line("INFO", "jianying-editor（可选）",
+             "未找到 jy_wrapper.py；仅 import 命令需要，可安装 jianying-editor 或设置 JIANYING_SCRIPTS")
+
+    smi = shutil.which("nvidia-smi")
+    if smi:
+        try:
+            out = subprocess.run(
+                [smi, "--query-gpu=name,memory.total", "--format=csv,noheader"],
+                capture_output=True, text=True, timeout=15,
+            ).stdout.strip().splitlines()
+            if out:
+                line("PASS", "GPU", " | ".join(out))
+            else:
+                line("WARN", "GPU", "nvidia-smi 未返回 GPU 信息")
+        except Exception as exc:  # pragma: no cover - environment dependent
+            line("WARN", "GPU", f"nvidia-smi 调用失败: {exc}")
+    else:
+        line("WARN", "GPU", "PATH 中找不到 nvidia-smi（本地 H3 需要 NVIDIA GPU，int8 约 11GB 显存起步）")
+
+    print("\n汇总：FAIL %d / WARN %d" % (fails, warns))
+    if fails:
+        print("有 FAIL 项，先按提示修好再 generate。")
+    return 1 if fails else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Local MiniMax H3 video bridge (WanGP -> JianYing)")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -372,6 +443,9 @@ def main() -> int:
     p_list = sub.add_parser("list", help="List jobs")
     p_list.add_argument("--job-root", default="")
     p_list.set_defaults(func=cmd_list)
+
+    p_doctor = sub.add_parser("doctor", help="Check local prerequisites (WanGP, weights, GPU, optional JianYing)")
+    p_doctor.set_defaults(func=cmd_doctor)
 
     args = parser.parse_args()
     return args.func(args)
